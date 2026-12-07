@@ -3,7 +3,7 @@ import * as db from './db.js'
 import {createBackup,parseImport,summarize,restore,undoRestore,mealCSV,dailyCSV,foodCSV} from './backup.js'
 import {drawPoster} from './legacy/poster.js'
 import {APP_VERSION} from './version.js'
-import {shiftDate,usage,previousMeal,quantityPresets,suggestedQuantity} from './ui.js'
+import {shiftDate,usage,previousMeal} from './ui.js'
 const $=s=>document.querySelector(s),app=$('#app')
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
 const labels={carbs:'碳水',protein:'蛋白质',fat:'脂肪'}
@@ -82,7 +82,7 @@ function renderEditorRows(){
   $('#editor-rows').innerHTML=e.rows.length?e.rows.map((row,index)=>{
     const latest=S.catalog.find(f=>f.id===row.food.id)
     const canUpdate=latest&&core.foodUnit(latest)===core.foodUnit(row.food)&&(latest.name!==row.food.name||JSON.stringify(latest.nutrients)!==JSON.stringify(row.food.nutrients))
-    return '<section class="food-row '+(S.activeQuantity===index?'quantity-active':'')+'" data-index="'+index+'"><div class="record-line">'+foodImage(row.food)+'<div class="food-title"><h3>'+esc(row.food.name)+'</h3><span class="food-basis">每 '+(row.food.basis||100)+' '+core.foodUnit(row.food)+'</span></div><label class="quantity-input"><input aria-label="'+esc(row.food.name)+'数量" data-quantity="'+index+'" inputmode="decimal" enterkeyhint="next" type="text" maxlength="10" autocomplete="off" value="'+esc(row.input)+'"><span>'+core.foodUnit(row.food)+'</span></label><button class="remove-food icon-button" data-action="remove-row" data-index="'+index+'" aria-label="移除'+esc(row.food.name)+'">'+icon('trash')+'</button></div><div class="qty-error" id="qty-error-'+index+'" aria-live="polite"></div><div id="row-macro-'+index+'"></div><div class="quantity-tools" data-tools="'+index+'"><div class="quantity-presets">'+quantityPresets(core.foodUnit(row.food)).map(value=>'<button data-action="quantity-preset" data-index="'+index+'" data-value="'+value+'">'+value+'</button>').join('')+'</div><div class="between"><button class="text-button" data-action="quantity-repeat" data-index="'+index+'">再加一份</button><button class="text-button" data-action="quantity-next" data-index="'+index+'">'+(index<e.rows.length-1?'下一项 ↓':'完成输入')+'</button></div></div>'+(canUpdate?'<button class="text-button ratio-update" data-action="update-ratio" data-index="'+index+'">使用最新营养组成</button>':'')+'</section>'
+    return '<section class="food-row '+(S.activeQuantity===index?'quantity-active':'')+'" data-index="'+index+'"><div class="record-line">'+foodImage(row.food)+'<div class="food-title"><h3>'+esc(row.food.name)+'</h3><span class="food-basis">每 '+(row.food.basis||100)+' '+core.foodUnit(row.food)+'</span></div><label class="quantity-input"><input aria-label="'+esc(row.food.name)+'数量" data-quantity="'+index+'" inputmode="decimal" enterkeyhint="next" type="text" maxlength="10" autocomplete="off" value="'+esc(row.input)+'"><span>'+core.foodUnit(row.food)+'</span></label><button class="remove-food icon-button" data-action="remove-row" data-index="'+index+'" aria-label="移除'+esc(row.food.name)+'">'+icon('trash')+'</button></div><div class="qty-error" id="qty-error-'+index+'" aria-live="polite"></div><div id="row-macro-'+index+'"></div>'+(canUpdate?'<button class="text-button ratio-update" data-action="update-ratio" data-index="'+index+'">使用最新营养组成</button>':'')+'</section>'
   }).join(''):empty('还没添加食物，点下方一次选择多种。')
   recalculate()
 }
@@ -92,7 +92,7 @@ function recalculate(){
     try{
       const item={food:row.food,weight:core.quantity(row.input,row.food)};items.push(item)
       $('#qty-error-'+index).textContent='';$('#row-macro-'+index).innerHTML=macro(core.total([item]))
-    }catch(e){$('#qty-error-'+index).textContent=row.input?e.message:'请输入'+(core.foodUnit(row.food)==='克'?'克重':'数量');$('#row-macro-'+index).innerHTML=''}
+    }catch(e){$('#qty-error-'+index).textContent=row.input?e.message:'';$('#row-macro-'+index).innerHTML=''}
   })
   const total=core.total(items)
   $('#meal-total').innerHTML='<div class="between"><span class="small">本餐合计</span><strong>'+core.display(core.energy(total))+' <small>千卡</small></strong></div>'+macro(total)
@@ -116,11 +116,11 @@ function openPicker(){
 function renderPicker(){
   const query=$('#picker-search').value.trim().toLowerCase()
   const used=usage(S.records,S.catalog),rank=new Map(used.recent.map((r,i)=>[r.food.id,i]))
-  const foods=S.catalog.filter(f=>f.name.toLowerCase().includes(query)&&(query||S.pickerTab==='all'||S.pickerTab==='recent'&&rank.has(f.id)||S.pickerTab==='favorites'&&S.favorites.includes(f.id)))
+  const foods=S.catalog.filter(f=>f.name.toLowerCase().includes(query)&&(query||S.pickerTab==='all'||S.pickerTab==='recent'&&rank.has(f.id)))
   if(!query&&S.pickerTab==='recent')foods.sort((a,b)=>rank.get(a.id)-rank.get(b.id))
-  if(!query&&S.pickerTab==='all')foods.sort((a,b)=>(rank.get(a.id)??(S.favorites.includes(a.id)?9000:10000))-(rank.get(b.id)??(S.favorites.includes(b.id)?9000:10000)))
-  $('#picker-tabs').innerHTML=[['recent','最近'],['favorites','常用'],['all','全部']].map(([id,name])=>'<button data-action="picker-tab" data-tab="'+id+'" aria-pressed="'+(S.pickerTab===id)+'" class="'+(S.pickerTab===id?'active':'')+'">'+name+'</button>').join('')
-  $('#picker-list').innerHTML=foods.length?foods.map(f=>{const existing=S.editor.rows.some(r=>r.food.id===f.id);return '<div class="picker-option '+(existing?'already-added':'')+'"><label class="pick-body">'+foodImage(f)+'<span class="food-title"><strong>'+esc(f.name)+'</strong><small>'+ (existing?'已在本餐，可直接修改数量':'默认 '+suggestedQuantity(f,used.recent)+' '+core.foodUnit(f)+(rank.has(f.id)?' · 上次用量':''))+'</small></span><input type="checkbox" data-pick="'+esc(f.id)+'" aria-label="选择'+esc(f.name)+'" '+(existing?'disabled ':S.selected.has(f.id)?'checked':'')+'></label>'+favoriteButton(f)+'</div>'}).join(''):empty(S.pickerTab==='favorites'&&!query?'点击食物旁的星标，加入常用。':S.pickerTab==='recent'&&!query?'保存一餐后，常吃的食物会出现在这里。':'没有匹配的食物，可到食物库添加。')
+  if(!query&&S.pickerTab==='all')foods.sort((a,b)=>(rank.get(a.id)??10000)-(rank.get(b.id)??10000))
+  $('#picker-tabs').innerHTML=[['recent','最近'],['all','全部']].map(([id,name])=>'<button data-action="picker-tab" data-tab="'+id+'" aria-pressed="'+(S.pickerTab===id)+'" class="'+(S.pickerTab===id?'active':'')+'">'+name+'</button>').join('')
+  $('#picker-list').innerHTML=foods.length?foods.map(f=>{const existing=S.editor.rows.some(r=>r.food.id===f.id);return '<div class="picker-option '+(existing?'already-added':'')+'"><label class="pick-body">'+foodImage(f)+'<span class="food-title"><strong>'+esc(f.name)+'</strong><small>'+ (existing?'已在本餐，可直接修改数量':'按'+core.foodUnit(f)+'输入')+'</small></span><input type="checkbox" data-pick="'+esc(f.id)+'" aria-label="选择'+esc(f.name)+'" '+(existing?'disabled ':S.selected.has(f.id)?'checked':'')+'></label></div>'}).join(''):empty(S.pickerTab==='recent'&&!query?'保存一餐后，常吃的食物会出现在这里。':'没有匹配的食物，可到食物库添加。')
   $('#picker-count').textContent=S.selected.size?'已选择 '+S.selected.size+' 种食物':'可一次选择多种食物'
   $('#confirm-picker').disabled=!S.selected.size
 }
@@ -252,14 +252,6 @@ document.addEventListener('click',e=>{
   if(action==='picker-tab'){S.pickerTab=b.dataset.tab;renderPicker();return}
   if(action==='date-move'){go('#/home?date='+shiftDate(S.diaryDate,Number(b.dataset.step)));return}
   if(action==='date-today'){go('#/home');return}
-  if(action==='quantity-preset'||action==='quantity-repeat'){
-    const index=Number(b.dataset.index),row=S.editor.rows[index]
-    try{const value=action==='quantity-preset'?String(b.dataset.value):core.grams(core.quantity(row.input,row.food)*2);core.quantity(value,row.food);row.input=value;const input=$('[data-quantity="'+index+'"]');input.value=value;draftMeal();recalculate();input.focus({preventScroll:true});input.select()}catch(e){toast(e.message)}return
-  }
-  if(action==='quantity-next'){
-    const next=$('[data-quantity="'+(Number(b.dataset.index)+1)+'"]')
-    if(next){next.focus();next.select();next.closest('.food-row').scrollIntoView({block:'nearest'})}else{document.activeElement?.blur();S.activeQuantity=-1;document.querySelectorAll('.food-row').forEach(row=>row.classList.remove('quantity-active'))}return
-  }
   if(action==='repeat-meal'){
     const previous=previousMeal(S.records,S.editor.date,S.editor.meal),before=S.editor.rows.length
     for(const item of previous?.items||[]){
@@ -363,8 +355,8 @@ $('#picker-list').addEventListener('change',e=>{
 $('#close-picker').onclick=()=>$('#food-picker').close()
 $('#confirm-picker').onclick=()=>{
   const foods=S.catalog.filter(f=>S.selected.has(f.id)&&!S.editor.rows.some(r=>r.food.id===f.id))
-  const first=S.editor.rows.length,recent=usage(S.records,S.catalog).recent
-  S.editor.rows.push(...foods.map(f=>({food:clone(f),input:String(suggestedQuantity(f,recent)),useCurrentRatio:true})));$('#food-picker').close();draftMeal();S.activeQuantity=first;renderEditorRows()
+  const first=S.editor.rows.length
+  S.editor.rows.push(...foods.map(f=>({food:clone(f),input:'',useCurrentRatio:true})));$('#food-picker').close();draftMeal();S.activeQuantity=first;renderEditorRows()
   const input=$('[data-quantity="'+first+'"]');if(input){input.focus();input.select();input.closest('.food-row').scrollIntoView({block:'nearest'})}
 }
 $('#close-poster').onclick=()=>$('#poster-dialog').close()
