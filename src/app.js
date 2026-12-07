@@ -34,7 +34,7 @@ function nutrition(t,target){
 }
 function footer(){return '<footer class="footer">三餐 · 运动 · 每一天 · '+APP_VERSION+'</footer>'}
 function currentGoal(date=core.today()){return core.targetForDate(S.records.filter(r=>r.kind==='target'),date)}
-function error(e){const box=$('#form-error')||$('#page-error');if(box){box.textContent=db.storageMessage(e);box.scrollIntoView({block:'nearest'})}else toast(db.storageMessage(e))}
+function error(e){const form=$('#form-error'),box=form?.getClientRects().length?form:$('#page-error');if(box){box.textContent=db.storageMessage(e);box.scrollIntoView({block:'nearest'})}else toast(db.storageMessage(e))}
 let toastTimer
 function toast(message){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').hidden=false;toastTimer=setTimeout(()=>{$('#toast').hidden=true},3500)}
 async function run(button,fn){
